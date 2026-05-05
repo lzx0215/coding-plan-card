@@ -5,10 +5,14 @@ import {
   getCredentialStatus,
   saveBigModelCredentials,
 } from './api';
-import { formatFetchedAt, formatResetTime, metricSubtitle, usageTone } from './format';
+import { formatResetTime, usageTone } from './format';
 import type { CredentialStatus, CredentialsInput, LoadState, QuotaSnapshot } from './types';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { LogicalSize } from '@tauri-apps/api/dpi';
 
 const REFRESH_INTERVAL_MS = 60_000;
+const COMPACT_SIZE = new LogicalSize(200, 100);
+const SETTINGS_SIZE = new LogicalSize(220, 290);
 
 interface AppViewState {
   loadState: LoadState;
@@ -30,7 +34,17 @@ const state: AppViewState = {
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
+app.addEventListener('mousedown', (e: MouseEvent) => {
+  if (e.buttons !== 1) return;
+  if (!(e.target as HTMLElement).closest('.drag-handle')) return;
+  void getCurrentWindow().startDragging().catch(console.error);
+});
+
 boot();
+
+async function resizeWindow(settingsOpen: boolean): Promise<void> {
+  await getCurrentWindow().setSize(settingsOpen ? SETTINGS_SIZE : COMPACT_SIZE);
+}
 
 async function boot(): Promise<void> {
   render();
@@ -39,6 +53,7 @@ async function boot(): Promise<void> {
     if (!hasCompleteCredentials(state.credentialStatus)) {
       state.loadState = 'needs_credentials';
       state.settingsOpen = true;
+      await resizeWindow(true);
       render();
       return;
     }
@@ -78,17 +93,14 @@ async function refreshQuota(options: { keepPreviousData?: boolean } = {}): Promi
 
 function render(): void {
   app.innerHTML = `
-    <section class="card" aria-label="智谱 Coding Plan 桌面卡片">
-      <header class="card-header" data-tauri-drag-region>
-        <div data-tauri-drag-region>
-          <p class="eyebrow" data-tauri-drag-region>智谱 BigModel</p>
-          <h1 data-tauri-drag-region>Coding Plan</h1>
-        </div>
-        <div class="actions">
-          <button class="icon-button" id="refreshButton" title="刷新额度" aria-label="刷新额度">&#x21BB;</button>
-          <button class="icon-button" id="settingsButton" title="设置凭据" aria-label="设置凭据">&#x2699;</button>
-        </div>
-      </header>
+    <section class="card">
+      <div class="drag-handle" data-tauri-drag-region>
+        <span data-tauri-drag-region>Coding Plan</span>
+      </div>
+      <div class="actions">
+        <button class="icon-button" id="refreshButton" title="刷新">&#x21BB;</button>
+        <button class="icon-button" id="settingsButton" title="设置">&#x2699;</button>
+      </div>
       ${renderBody()}
     </section>
   `;
@@ -98,6 +110,7 @@ function render(): void {
   });
   app.querySelector<HTMLButtonElement>('#settingsButton')?.addEventListener('click', () => {
     state.settingsOpen = !state.settingsOpen;
+    void resizeWindow(state.settingsOpen);
     render();
   });
   app.querySelector<HTMLFormElement>('#credentialsForm')?.addEventListener('submit', handleCredentialSubmit);
@@ -107,74 +120,36 @@ function render(): void {
 }
 
 function renderBody(): string {
-  const status = renderStatus();
-  const metrics = state.snapshot ? renderMetrics(state.snapshot) : renderEmptyMetrics();
-  const settings = state.settingsOpen ? renderSettings() : '';
-  return `
-    ${status}
-    ${metrics}
-    ${settings}
-  `;
-}
-
-function renderStatus(): string {
-  if (state.loadState === 'loading') {
-    return `<p class="status">正在刷新额度</p>`;
+  if (state.settingsOpen) {
+    return renderSettings();
   }
 
-  if (state.error) {
+  if (state.error && !state.snapshot) {
     return `<p class="status status-error">${escapeHtml(state.error)}</p>`;
   }
 
   if (state.snapshot) {
     return `
-      <div class="meta-row">
-        <span>套餐 ${escapeHtml(state.snapshot.level)}</span>
-        <span>更新于 ${formatFetchedAt(state.snapshot.fetchedAt)}</span>
+      <div class="metrics">
+        ${state.snapshot.metrics.map(renderMetric).join('')}
       </div>
+      ${state.error ? `<p class="status status-error">${escapeHtml(state.error)}</p>` : ''}
     `;
   }
 
-  if (state.loadState === 'needs_credentials') {
-    return `<p class="status status-error">请先填写 Cookie、Authorization 和 User-Agent</p>`;
+  if (state.loadState === 'loading') {
+    return `<p class="status">...</p>`;
   }
 
-  return `<p class="status">等待初始化</p>`;
-}
-
-function renderMetrics(snapshot: QuotaSnapshot): string {
-  return `
-    <div class="metrics">
-      ${snapshot.metrics.map(renderMetric).join('')}
-    </div>
-  `;
+  return '';
 }
 
 function renderMetric(metric: QuotaSnapshot['metrics'][number]): string {
   const tone = usageTone(metric.percentage);
   return `
-    <article class="metric metric-${tone}">
-      <div class="metric-top">
-        <h2>${escapeHtml(metric.label)}</h2>
-        <strong>${metric.percentage}<span>%</span></strong>
-      </div>
-      <div class="bar" aria-label="${escapeHtml(metric.label)} ${metric.percentage}% 已使用">
-        <span style="width: ${Math.min(Math.max(metric.percentage, 0), 100)}%"></span>
-      </div>
-      <div class="metric-bottom">
-        <span>${escapeHtml(metricSubtitle(metric))}</span>
-        <span>重置 ${formatResetTime(metric)}</span>
-      </div>
-    </article>
-  `;
-}
-
-function renderEmptyMetrics(): string {
-  return `
-    <div class="metrics">
-      <article class="metric skeleton"></article>
-      <article class="metric skeleton"></article>
-      <article class="metric skeleton"></article>
+    <div class="row tone-${tone}">
+      <span class="pct">${metric.percentage}%</span>
+      <span class="reset">${formatResetTime(metric)}</span>
     </div>
   `;
 }
@@ -195,7 +170,7 @@ function renderSettings(): string {
         <input name="userAgent" type="text" autocomplete="off" spellcheck="false" />
       </label>
       <div class="settings-actions">
-        <button type="submit">保存并刷新</button>
+        <button type="submit">保存</button>
         <button type="button" id="clearCredentialsButton">清除</button>
       </div>
     </form>
@@ -215,6 +190,7 @@ async function handleCredentialSubmit(event: SubmitEvent): Promise<void> {
   try {
     state.credentialStatus = await saveBigModelCredentials(input);
     state.settingsOpen = false;
+    await resizeWindow(false);
     await refreshQuota();
     startAutoRefresh();
   } catch (error) {
@@ -230,6 +206,7 @@ async function handleClearCredentials(): Promise<void> {
     state.snapshot = null;
     state.loadState = 'needs_credentials';
     state.settingsOpen = true;
+    await resizeWindow(true);
     render();
   } catch (error) {
     state.error = readableError(error);

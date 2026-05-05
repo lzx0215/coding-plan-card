@@ -1,7 +1,7 @@
-use keyring::Entry;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::PathBuf;
 
-const SERVICE_NAME: &str = "zhipu-codingplan-card";
 const COOKIE_KEY: &str = "bigmodel-cookie";
 const AUTHORIZATION_KEY: &str = "bigmodel-authorization";
 const USER_AGENT_KEY: &str = "bigmodel-user-agent";
@@ -40,29 +40,58 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, key: &str) -> Result<(), CredentialError>;
 }
 
-pub struct KeyringSecretStore;
+pub struct FileSecretStore {
+    dir: PathBuf,
+}
 
-impl SecretStore for KeyringSecretStore {
+impl FileSecretStore {
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    fn file_path(&self) -> PathBuf {
+        self.dir.join("credentials.json")
+    }
+
+    fn load_map(&self) -> Result<HashMap<String, String>, CredentialError> {
+        let path = self.file_path();
+        if !path.exists() {
+            return Ok(HashMap::new());
+        }
+        let content =
+            std::fs::read_to_string(&path).map_err(|e| CredentialError::Store(e.to_string()))?;
+        serde_json::from_str(&content).map_err(|e| CredentialError::Store(e.to_string()))
+    }
+}
+
+impl SecretStore for FileSecretStore {
     fn set(&self, key: &str, value: &str) -> Result<(), CredentialError> {
-        let entry = Entry::new(SERVICE_NAME, key).map_err(|e| CredentialError::Store(e.to_string()))?;
-        entry.set_password(value).map_err(|e| CredentialError::Store(e.to_string()))
+        let mut map = self.load_map().unwrap_or_default();
+        map.insert(key.to_string(), value.to_string());
+        let json =
+            serde_json::to_string_pretty(&map).map_err(|e| CredentialError::Store(e.to_string()))?;
+        std::fs::write(self.file_path(), json)
+            .map_err(|e| CredentialError::Store(e.to_string()))?;
+        Ok(())
     }
 
     fn get(&self, key: &str) -> Result<Option<String>, CredentialError> {
-        let entry = Entry::new(SERVICE_NAME, key).map_err(|e| CredentialError::Store(e.to_string()))?;
-        match entry.get_password() {
-            Ok(value) => Ok(Some(value)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(CredentialError::Store(e.to_string())),
-        }
+        let map = self.load_map().unwrap_or_default();
+        Ok(map.get(key).cloned())
     }
 
     fn delete(&self, key: &str) -> Result<(), CredentialError> {
-        let entry = Entry::new(SERVICE_NAME, key).map_err(|e| CredentialError::Store(e.to_string()))?;
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(CredentialError::Store(e.to_string())),
+        let mut map = self.load_map().unwrap_or_default();
+        map.remove(key);
+        if map.is_empty() {
+            let _ = std::fs::remove_file(self.file_path());
+        } else {
+            let json = serde_json::to_string_pretty(&map)
+                .map_err(|e| CredentialError::Store(e.to_string()))?;
+            std::fs::write(self.file_path(), json)
+                .map_err(|e| CredentialError::Store(e.to_string()))?;
         }
+        Ok(())
     }
 }
 

@@ -25,7 +25,7 @@ describe('formatResetTime', () => {
   });
 
   it('shows monthly reset as date and time', () => {
-    expect(formatResetTime(monthly, new Date('2026-05-05T11:05:00+08:00'))).toBe('2026-06-05 10:00');
+    expect(formatResetTime(monthly, new Date('2026-05-05T11:05:00+08:00'))).toBe('06-05 10:00');
   });
 });
 

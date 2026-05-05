@@ -1,24 +1,15 @@
 use crate::api::{QuotaClient, QuotaClientError};
 use crate::credentials::{
     clear_credentials, credential_status, load_credentials, save_credentials, CredentialStatus,
-    CredentialsInput, KeyringSecretStore,
+    CredentialsInput, SecretStore,
 };
 use crate::quota::QuotaSnapshot;
 use std::sync::Arc;
 use tauri::State;
 
 pub struct AppState {
-    pub secret_store: Arc<KeyringSecretStore>,
+    pub secret_store: Arc<dyn SecretStore>,
     pub quota_client: QuotaClient,
-}
-
-impl Default for AppState {
-    fn default() -> Self {
-        Self {
-            secret_store: Arc::new(KeyringSecretStore),
-            quota_client: QuotaClient::default(),
-        }
-    }
 }
 
 #[tauri::command]

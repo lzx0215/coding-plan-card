@@ -13,14 +13,14 @@
       {
         "label": "main",
         "title": "Coding Plan",
-        "width": 380,
-        "height": 500,
-        "minWidth": 340,
-        "minHeight": 420,
+        "width": 200,
+        "height": 100,
+        "minWidth": 160,
+        "minHeight": 60,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
-        "resizable": true,
+        "resizable": false,
         "skipTaskbar": false
       }
     ],
