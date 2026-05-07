@@ -11,8 +11,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { LogicalSize } from '@tauri-apps/api/dpi';
 
 const REFRESH_INTERVAL_MS = 60_000;
-const COMPACT_SIZE = new LogicalSize(200, 100);
-const SETTINGS_SIZE = new LogicalSize(220, 290);
+const CARD_SIZE = new LogicalSize(240, 160);
+const SETTINGS_SIZE = new LogicalSize(260, 320);
 
 interface AppViewState {
   loadState: LoadState;
@@ -21,6 +21,7 @@ interface AppViewState {
   credentialStatus: CredentialStatus | null;
   settingsOpen: boolean;
   refreshTimer: number | null;
+  currentMetricIndex: number;
 }
 
 const state: AppViewState = {
@@ -30,20 +31,22 @@ const state: AppViewState = {
   credentialStatus: null,
   settingsOpen: false,
   refreshTimer: null,
+  currentMetricIndex: 0,
 };
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
 app.addEventListener('mousedown', (e: MouseEvent) => {
   if (e.buttons !== 1) return;
-  if (!(e.target as HTMLElement).closest('.drag-handle')) return;
+  const target = e.target as HTMLElement;
+  if (target.closest('button, input, textarea, select')) return;
   void getCurrentWindow().startDragging().catch(console.error);
 });
 
 boot();
 
 async function resizeWindow(settingsOpen: boolean): Promise<void> {
-  await getCurrentWindow().setSize(settingsOpen ? SETTINGS_SIZE : COMPACT_SIZE);
+  await getCurrentWindow().setSize(settingsOpen ? SETTINGS_SIZE : CARD_SIZE);
 }
 
 async function boot(): Promise<void> {
@@ -93,13 +96,13 @@ async function refreshQuota(options: { keepPreviousData?: boolean } = {}): Promi
 
 function render(): void {
   app.innerHTML = `
-    <section class="card">
-      <div class="drag-handle" data-tauri-drag-region>
-        <span data-tauri-drag-region>Coding Plan</span>
-      </div>
-      <div class="actions">
-        <button class="icon-button" id="refreshButton" title="刷新">&#x21BB;</button>
-        <button class="icon-button" id="settingsButton" title="设置">&#x2699;</button>
+    <section class="card" data-tauri-drag-region>
+      <div class="top-bar" data-tauri-drag-region>
+        <span class="title" data-tauri-drag-region>Coding Plan</span>
+        <div class="actions">
+          <button class="icon-button" id="refreshButton" title="刷新">&#x21BB;</button>
+          <button class="icon-button" id="settingsButton" title="设置">&#x2699;</button>
+        </div>
       </div>
       ${renderBody()}
     </section>
@@ -113,10 +116,23 @@ function render(): void {
     void resizeWindow(state.settingsOpen);
     render();
   });
+  app.querySelector<HTMLButtonElement>('#prevButton')?.addEventListener('click', () => {
+    navigateMetric(-1);
+  });
+  app.querySelector<HTMLButtonElement>('#nextButton')?.addEventListener('click', () => {
+    navigateMetric(1);
+  });
   app.querySelector<HTMLFormElement>('#credentialsForm')?.addEventListener('submit', handleCredentialSubmit);
   app.querySelector<HTMLButtonElement>('#clearCredentialsButton')?.addEventListener('click', () => {
     void handleClearCredentials();
   });
+}
+
+function navigateMetric(delta: number): void {
+  if (!state.snapshot) return;
+  const len = state.snapshot.metrics.length;
+  state.currentMetricIndex = (state.currentMetricIndex + delta + len) % len;
+  render();
 }
 
 function renderBody(): string {
@@ -128,12 +144,30 @@ function renderBody(): string {
     return `<p class="status status-error">${escapeHtml(state.error)}</p>`;
   }
 
-  if (state.snapshot) {
+  if (state.snapshot && state.snapshot.metrics.length > 0) {
+    const idx = Math.min(state.currentMetricIndex, state.snapshot.metrics.length - 1);
+    const metric = state.snapshot.metrics[idx];
+    const tone = usageTone(metric.percentage);
+    const pct = Math.min(metric.percentage, 100);
+
     return `
-      <div class="metrics">
-        ${state.snapshot.metrics.map(renderMetric).join('')}
+      <div class="metric-view">
+        <div class="metric-label">${escapeHtml(metric.label)}</div>
+        <div class="metric-pct tone-${tone}">${metric.percentage}%</div>
+        <div class="progress-track">
+          <div class="progress-fill tone-${tone}" style="width: ${pct}%"></div>
+        </div>
       </div>
-      ${state.error ? `<p class="status status-error">${escapeHtml(state.error)}</p>` : ''}
+      <div class="bottom-bar">
+        <span class="reset-time">重置: ${formatResetTime(metric)}</span>
+        ${state.snapshot.metrics.length > 1 ? `
+          <div class="nav-buttons">
+            <button class="nav-button" id="prevButton" title="上一个">&#x25C0;</button>
+            <button class="nav-button" id="nextButton" title="下一个">&#x25B6;</button>
+          </div>
+        ` : ''}
+      </div>
+      ${state.error ? `<p class="status status-error" style="font-size:10px;margin-top:4px">${escapeHtml(state.error)}</p>` : ''}
     `;
   }
 
@@ -142,16 +176,6 @@ function renderBody(): string {
   }
 
   return '';
-}
-
-function renderMetric(metric: QuotaSnapshot['metrics'][number]): string {
-  const tone = usageTone(metric.percentage);
-  return `
-    <div class="row tone-${tone}">
-      <span class="pct">${metric.percentage}%</span>
-      <span class="reset">${formatResetTime(metric)}</span>
-    </div>
-  `;
 }
 
 function renderSettings(): string {
