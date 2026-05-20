@@ -1,6 +1,6 @@
 use crate::credentials::CredentialsInput;
 use crate::quota::{parse_quota_response, QuotaSnapshot};
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, COOKIE, USER_AGENT};
+use reqwest::header::{HeaderMap, HeaderValue, ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE};
 use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
@@ -70,29 +70,18 @@ impl QuotaClient {
 }
 
 fn build_headers(credentials: &CredentialsInput) -> Result<HeaderMap, QuotaClientError> {
-    if credentials.cookie.trim().is_empty()
-        || credentials.authorization.trim().is_empty()
-        || credentials.user_agent.trim().is_empty()
-    {
+    if credentials.api_key.trim().is_empty() {
         return Err(QuotaClientError::MissingCredentials);
     }
 
     let mut headers = HeaderMap::new();
     headers.insert(
-        COOKIE,
-        HeaderValue::from_str(credentials.cookie.trim())
-            .map_err(|e| QuotaClientError::Network(e.to_string()))?,
-    );
-    headers.insert(
         AUTHORIZATION,
-        HeaderValue::from_str(credentials.authorization.trim())
+        HeaderValue::from_str(credentials.api_key.trim())
             .map_err(|e| QuotaClientError::Network(e.to_string()))?,
     );
-    headers.insert(
-        USER_AGENT,
-        HeaderValue::from_str(credentials.user_agent.trim())
-            .map_err(|e| QuotaClientError::Network(e.to_string()))?,
-    );
+    headers.insert(ACCEPT_LANGUAGE, HeaderValue::from_static("zh-CN,zh"));
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     Ok(headers)
 }
 
@@ -111,9 +100,7 @@ mod tests {
 
     fn credentials() -> CredentialsInput {
         CredentialsInput {
-            cookie: "session=abc".to_string(),
-            authorization: "Bearer token".to_string(),
-            user_agent: "Mozilla/5.0".to_string(),
+            api_key: "sk-test".to_string(),
         }
     }
 
@@ -139,9 +126,9 @@ mod tests {
         let mock = server.mock(|when, then| {
             when.method(GET)
                 .path("/api/monitor/usage/quota/limit")
-                .header("cookie", "session=abc")
-                .header("authorization", "Bearer token")
-                .header("user-agent", "Mozilla/5.0");
+                .header("authorization", "sk-test")
+                .header("accept-language", "zh-CN,zh")
+                .header("content-type", "application/json");
             then.status(200)
                 .header("content-type", "application/json")
                 .body(success_body());

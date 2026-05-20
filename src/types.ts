@@ -17,15 +17,11 @@ export interface QuotaSnapshot {
 }
 
 export interface CredentialsInput {
-  cookie: string;
-  authorization: string;
-  userAgent: string;
+  apiKey: string;
 }
 
 export interface CredentialStatus {
-  hasCookie: boolean;
-  hasAuthorization: boolean;
-  hasUserAgent: boolean;
+  hasApiKey: boolean;
 }
 
 export type LoadState = 'idle' | 'loading' | 'ready' | 'needs_credentials' | 'error';

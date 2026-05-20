@@ -77,6 +77,59 @@ npm run tauri dev
 npm run tauri build
 ```
 
+## API Key 配置
+
+本项目通过智谱 Coding Plan 的 API Key 查询额度，不需要复制浏览器 Cookie。
+
+打开桌面应用后，点击右上角设置按钮，填写智谱 API Key 并保存。保存后应用会调用：
+
+```text
+https://open.bigmodel.cn/api/monitor/usage/quota/limit
+```
+
+当前卡片展示：
+
+- 每 5 小时 Token 额度
+- 每周 Token 额度
+- MCP 每月额度
+
+## 打开方式
+
+### 方式一：Tauri 桌面应用（推荐）
+
+适合以真实桌面悬浮窗口方式运行，也是本项目的推荐打开方式。
+
+```bash
+cd D:\aiproject\coding-plan-card
+npm install
+npm run tauri dev
+```
+
+### 方式二：本地网页预览
+
+适合调试前端布局。由于浏览器中没有 Tauri 桌面运行时，涉及 Tauri `invoke` 的功能需要在桌面应用模式下验证。
+
+```bash
+cd D:\aiproject\coding-plan-card
+npm install
+npm run dev
+```
+
+启动成功后，在浏览器打开：
+
+```text
+http://localhost:1420
+```
+
+### 方式三：构建后打开
+
+```bash
+cd D:\aiproject\coding-plan-card
+npm run tauri build
+```
+
+构建完成后，在 `src-tauri/target/release/bundle/` 目录中找到生成的安装包或可执行文件并打开。
+
 ## 测试
 
 ```bash

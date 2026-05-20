@@ -6,13 +6,14 @@ import {
   saveBigModelCredentials,
 } from './api';
 import { formatResetTime, usageTone } from './format';
-import type { CredentialStatus, CredentialsInput, LoadState, QuotaSnapshot } from './types';
+import type { CredentialStatus, LoadState, QuotaSnapshot } from './types';
+import { credentialsInputFromFormData, hasCompleteCredentials } from './credentials';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { LogicalSize } from '@tauri-apps/api/dpi';
 
 const REFRESH_INTERVAL_MS = 60_000;
 const CARD_SIZE = new LogicalSize(240, 160);
-const SETTINGS_SIZE = new LogicalSize(260, 320);
+const SETTINGS_SIZE = new LogicalSize(260, 210);
 
 interface AppViewState {
   loadState: LoadState;
@@ -182,16 +183,8 @@ function renderSettings(): string {
   return `
     <form class="settings" id="credentialsForm">
       <label>
-        <span>Cookie</span>
-        <textarea name="cookie" rows="3" autocomplete="off" spellcheck="false"></textarea>
-      </label>
-      <label>
-        <span>Authorization</span>
-        <input name="authorization" type="password" autocomplete="off" spellcheck="false" />
-      </label>
-      <label>
-        <span>User-Agent</span>
-        <input name="userAgent" type="text" autocomplete="off" spellcheck="false" />
+        <span>智谱 API Key</span>
+        <input name="apiKey" type="password" autocomplete="off" spellcheck="false" />
       </label>
       <div class="settings-actions">
         <button type="submit">保存</button>
@@ -205,11 +198,7 @@ async function handleCredentialSubmit(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   const form = event.currentTarget as HTMLFormElement;
   const data = new FormData(form);
-  const input: CredentialsInput = {
-    cookie: String(data.get('cookie') ?? ''),
-    authorization: String(data.get('authorization') ?? ''),
-    userAgent: String(data.get('userAgent') ?? ''),
-  };
+  const input = credentialsInputFromFormData(data);
 
   try {
     state.credentialStatus = await saveBigModelCredentials(input);
@@ -236,10 +225,6 @@ async function handleClearCredentials(): Promise<void> {
     state.error = readableError(error);
     render();
   }
-}
-
-function hasCompleteCredentials(status: CredentialStatus): boolean {
-  return status.hasCookie && status.hasAuthorization && status.hasUserAgent;
 }
 
 function readableError(error: unknown): string {
